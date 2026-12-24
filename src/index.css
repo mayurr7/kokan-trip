@@ -1,0 +1,16 @@
+@import "tailwindcss";
+/* Colours switch automatically between light and dark, so use bg-card, text-ink etc. without dark: variants. */
+:root { color-scheme: light dark;
+  --bg: light-dark(#f3fbf9, #07191c); --card: light-dark(#ffffff, #0e272b); --ink: light-dark(#0c2b2f, #e6f5f2);
+  --soft: light-dark(#4d6a6c, #9dbcbc); --line: light-dark(#d3e6e2, #20434a); --sea: light-dark(#0b6a70, #5fd3c6);
+  --onsea: light-dark(#ffffff, #05211f); --wash: light-dark(#dcf3ee, #12363a); --sun: light-dark(#ffc247, #ffc247);
+  --bad: light-dark(#b42318, #ff9c8f); --good: light-dark(#17703b, #7fdd9f); }
+@theme inline { --color-bg: var(--bg); --color-card: var(--card); --color-ink: var(--ink); --color-soft: var(--soft); --color-line: var(--line);
+  --color-sea: var(--sea); --color-onsea: var(--onsea); --color-wash: var(--wash); --color-sun: var(--sun); --color-bad: var(--bad); --color-good: var(--good);
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif; }
+@layer base {
+  * { min-width: 0; } body { @apply bg-bg text-ink font-sans antialiased; overflow-x: clip; }
+  h1 { @apply text-2xl font-bold; } h2 { @apply text-lg font-bold; } button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
