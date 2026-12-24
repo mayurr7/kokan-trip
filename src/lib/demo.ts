@@ -1,5 +1,5 @@
 import { type Backend, BackendError } from './backend'
-import { APPROVALS_NEEDED, type Id, type Snapshot, type TableName } from './types'
+import { APPROVALS_NEEDED, type Id, type Settlement, type Snapshot, type TableName } from './types'
 
 // Development only: a fake server in this browser's localStorage. Code KOKAN, any PIN.
 const KEY = 'kokan-demo'
@@ -66,6 +66,7 @@ export function demoBackend(): Backend {
     insert: (t, row) => change((db) => {
       if (rows(db, t).some((r) => r.id === row.id)) return
       if (t === 'plan_items') checkPlan(db, row as never)
+      if (t === 'settlements' && (row as Settlement).to_member !== db.me) throw new BackendError('rejected', 'Only the person who received the money can record it.')
       rows(db, t).push(row as never)
       if (t === 'places') db.data.place_votes.push({ place_id: row.id, member_id: db.me! })
     }),

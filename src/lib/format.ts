@@ -5,7 +5,10 @@ export const money = (paise: number) => (paise % 100 === 0 ? inr0 : inr).format(
 
 /** "1,234.5" -> 123450. Null for anything that is not a non-negative amount with at most 2 decimals. */
 export function parseMoney(text: string): number | null {
-  const m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(text.replace(/[₹,\s]/g, ''))
+  const clean = text.replace(/[₹\s]/g, '')
+  // Commas only between thousands or lakhs. "1,50" may mean 1.50, so it must not become 150.
+  if (clean.includes(',') && !/^\d{1,3}(,\d{2,3})*,\d{3}(\.|$)/.test(clean)) return null
+  const m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(clean.replace(/,/g, ''))
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null
 }
 export const moneyInput = (paise: number) => (paise % 100 ? (paise / 100).toFixed(2) : String(paise / 100))

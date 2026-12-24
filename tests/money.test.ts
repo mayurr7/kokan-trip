@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { balances, poolTotals, settleUp, splitEqually, sumSplit } from '../src/lib/money'
+import { balances, pairDebts, poolTotals, splitEqually, sumSplit } from '../src/lib/money'
 import { money, moneyInput, parseMoney } from '../src/lib/format'
 import { type Draft, draftFrom, guessCategory, newDraft, readDraft } from '../src/features/money/draft'
-import type { Advance, Expense, Settlement, Split } from '../src/lib/types'
+import type { Advance, Expense, Settlement } from '../src/lib/types'
 
 const ids = ['a', 'b', 'c', 'd', 'e', 'f']
 let n = 0
@@ -47,49 +47,69 @@ describe('pool and balances', () => {
         const amount = 1 + rand(99999), pool = rand(3) === 0
         return expense({ amount_paise: amount, from_pool: pool, payers: pool ? {} : splitEqually(amount, ids.slice(rand(3), 3 + rand(3))), shares: splitEqually(amount, ids.slice(rand(3), 3 + rand(4))) })
       })
-      const b = balances({ memberIds: ids, expenses, advances: [advance('b', rand(9999)), advance('c', rand(9999))], settlements: [settlement('d', 'e', rand(9999))], poolHolder: round % 2 ? 'c' : null })
+      const input = { memberIds: ids, expenses, advances: [advance('b', rand(9999)), advance('c', rand(9999))], settlements: [settlement('d', 'e', rand(9999))], poolHolder: round % 2 ? 'c' : null }
+      const b = balances(input)
       expect(sumSplit(b)).toBe(0)
       const after = { ...b }
-      for (const p of settleUp(b)) { after[p.from] += p.amount; after[p.to] -= p.amount }
+      for (const p of pairDebts(input)) { after[p.from] += p.amount; after[p.to] -= p.amount }
       expect(Object.values(after).every((x) => x === 0)).toBe(true)
     }
   })
 })
 
-/** Tries every way for the first debtor or creditor to clear their balance against someone on the other side. */
-function fewest(list: number[]): number {
-  const left = list.filter((x) => x !== 0)
-  if (!left.length) return 0
-  const [first, ...rest] = left
-  let best = Infinity
-  rest.forEach((x, i) => { if (Math.sign(x) !== Math.sign(first)) best = Math.min(best, 1 + fewest(rest.map((y, j) => (j === i ? y + first : y)))) })
-  return best
-}
-describe('settleUp', () => {
-  it('finds separate pairs that greedy matching would miss', () => {
-    expect(settleUp({ a: 500, b: 400, c: 300, d: -400, e: -300, f: -500 })).toHaveLength(3)
-    expect(settleUp({ a: 600, b: 400, c: -500, d: -500, e: 0 })).toHaveLength(3)
+describe('pairDebts', () => {
+  const pairs = (p: Partial<Parameters<typeof pairDebts>[0]>) => pairDebts({ memberIds: ids, expenses: [], advances: [], settlements: [], poolHolder: 'a', ...p })
+  const aPaid = expense({ amount_paise: 300, payers: { a: 300 }, shares: { a: 100, b: 100, c: 100 } })
+  const bPaid = expense({ amount_paise: 200, payers: { b: 200 }, shares: { b: 100, c: 100 } })
+  it('never moves a debt to a third person', () => {
+    expect(pairs({ expenses: [aPaid, bPaid] })).toEqual([{ from: 'b', to: 'a', amount: 100 }, { from: 'c', to: 'a', amount: 100 }, { from: 'c', to: 'b', amount: 100 }])
   })
-  it('returns nothing when settled', () => expect(settleUp({ a: 0, b: 0 })).toEqual([]))
-  it('uses the fewest payments, all positive', () => {
-    for (let round = 0; round < 300; round++) {
-      const list = Array.from({ length: 2 + rand(4) }, () => rand(13) - 6)
-      list.push(-list.reduce((x, y) => x + y, 0))
-      const b: Split = Object.fromEntries(list.map((x, i) => [ids[i], x])), out = settleUp(b)
-      expect(out).toHaveLength(fewest(list))
-      expect(out.every((p) => p.amount > 0 && p.from !== p.to)).toBe(true)
-    }
+  it('sets off what two people owe each other', () => {
+    expect(pairs({ expenses: [aPaid, expense({ amount_paise: 60, payers: { b: 60 }, shares: { a: 60 } })] })).toContainEqual({ from: 'b', to: 'a', amount: 40 })
   })
-  it('clears balances for a large group too', () => {
-    const b: Split = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, i - 7]))
-    for (const p of settleUp(b)) { b[p.from] += p.amount; b[p.to] -= p.amount }
-    expect(Object.values(b).every((x) => x === 0)).toBe(true)
+  it('A pays 100 for B, then B pays 50 for A: B owes A 50, and nothing after paying it', () => {
+    const expenses = [expense({ amount_paise: 10000, payers: { a: 10000 }, shares: { b: 10000 } }), expense({ amount_paise: 5000, payers: { b: 5000 }, shares: { a: 5000 } })]
+    expect(pairs({ expenses })).toEqual([{ from: 'b', to: 'a', amount: 5000 }])
+    expect(pairs({ expenses, settlements: [settlement('b', 'a', 5000)] })).toEqual([])
+  })
+  it('a payment changes only that pair', () => {
+    expect(pairs({ expenses: [aPaid], settlements: [settlement('b', 'a', 100)] })).toEqual([{ from: 'c', to: 'a', amount: 100 }])
+  })
+  it('keeps pool money between each member and the holder', () => {
+    const pool = expense({ from_pool: true, amount_paise: 600, shares: { a: 300, b: 300 } })
+    expect(pairs({ expenses: [pool], advances: [advance('a', 500), advance('b', 500)] })).toEqual([{ from: 'a', to: 'b', amount: 200 }])
+  })
+  it('shares out an expense that several people paid', () => {
+    expect(pairs({ expenses: [expense({ amount_paise: 300, payers: { a: 200, b: 100 }, shares: { a: 100, b: 100, c: 100 } })] })).toEqual([{ from: 'c', to: 'a', amount: 100 }])
   })
 })
 
+it('pair debts always add up to each balance, whatever the mix', () => {
+  const some = () => { const s = ids.filter(() => rand(2)); return s.length ? s : [ids[rand(6)]] }
+  const flip = (s: Record<string, number>) => Object.fromEntries(Object.entries(s).reverse())
+  for (let round = 0; round < 1000; round++) {
+    const expenses = Array.from({ length: rand(12) }, () => {
+      const amount = 1 + rand(round % 2 ? 9 : 1_000_000_000), pool = rand(3) === 0
+      return expense({ amount_paise: amount, from_pool: pool, payers: pool ? {} : splitEqually(amount, some()), shares: splitEqually(amount, some()) })
+    })
+    const advances = Array.from({ length: rand(5) }, () => advance(ids[rand(6)], 1 + rand(500000)))
+    const settlements = Array.from({ length: rand(5) }, () => { const i = rand(6); return settlement(ids[i], ids[(i + 1 + rand(5)) % 6], 1 + rand(500000)) })
+    const input = { memberIds: ids, expenses, advances, settlements, poolHolder: rand(4) ? ids[rand(6)] : null }
+    const pairs = pairDebts(input), sum = Object.fromEntries(ids.map((id) => [id, 0]))
+    for (const p of pairs) { sum[p.from] -= p.amount; sum[p.to] += p.amount }
+    expect(sum).toEqual(balances(input))
+    expect(pairs.every((p) => p.amount > 0 && Number.isSafeInteger(p.amount) && p.from !== p.to)).toBe(true)
+    expect(new Set(pairs.map((p) => [p.from, p.to].sort().join())).size).toBe(pairs.length)
+    // The database may return people in another order. Nobody's amount may depend on that.
+    expect(pairDebts({ ...input, expenses: expenses.map((e) => ({ ...e, payers: flip(e.payers), shares: flip(e.shares) })) })).toEqual(expect.arrayContaining(pairs))
+    // Paying everything clears everyone.
+    expect(pairDebts({ ...input, settlements: [...settlements, ...pairs.map((p) => settlement(p.from, p.to, p.amount))] })).toEqual([])
+  }
+})
+
 describe('parseMoney', () => {
-  it.each([['850', 85000], ['₹1,234.5', 123450], ['0.01', 1], ['19.99', 1999], [' 12 ', 1200], ['0', 0], ['99999999.99', 9999999999]])('%s', (t, p) => expect(parseMoney(t)).toBe(p))
-  it.each(['', 'abc', '-5', '1.234', '.5', '5.', '1.2.3', '1e3', '999999999', '+5'])('rejects "%s"', (t) => expect(parseMoney(t)).toBeNull())
+  it.each([['850', 85000], ['₹1,234.5', 123450], ['1,00,000', 10000000], ['12,34,567.89', 123456789], ['100,000', 10000000], ['0.01', 1], ['19.99', 1999], [' 12 ', 1200], ['0', 0], ['99999999.99', 9999999999]])('%s', (t, p) => expect(parseMoney(t)).toBe(p))
+  it.each(['', 'abc', '-5', '1.234', '.5', '5.', '1.2.3', '1e3', '999999999', '+5', '1,50', '12,5', '1,2345', ',500', '500,', '1.50,000'])('rejects "%s"', (t) => expect(parseMoney(t)).toBeNull())
   it('reads back what it writes', () => { for (const p of [1, 10, 99, 100, 12345, 123400]) expect(parseMoney(moneyInput(p))).toBe(p); expect(money(123450)).toBe('₹1,234.50') })
 })
 

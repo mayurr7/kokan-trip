@@ -43,7 +43,7 @@ export default function Home() {
     <Card className="relative -mt-10 grid gap-3">
       <div><p className="text-sm font-semibold text-soft">Total spent</p><p className="text-3xl font-extrabold tabular-nums">{money(spent)}</p></div>
       <Link to="/settle" className={cx('flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-wash px-4 py-2 text-lg font-bold', mine < 0 ? 'text-bad' : 'text-good')}>
-        {mine > 0 ? `You get back ${money(mine)}` : mine < 0 ? `You owe ${money(-mine)}` : 'All settled'}<ChevronRight className="size-5 shrink-0" aria-hidden /></Link>
+        {mine > 0 ? `You get back ${money(mine)}` : mine < 0 ? `You owe ${money(-mine)}` : `Your balance is ${money(0)}`}<span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-sea">Settle up<ChevronRight className="size-5" aria-hidden /></span></Link>
       {holding > 0 && <p className="-mt-1 text-sm text-soft">This counts the {money(holding)} pool cash you are holding. You owe less as the pool is spent.</p>}
       <p className="flex justify-between gap-3"><span className="text-soft">Advance pool</span>
         <span className={cx('text-right font-semibold', pool.left < 0 && 'text-bad')}>{!pool.collected && !pool.spent ? 'Nothing collected yet' : pool.left < 0 ? `${money(-pool.left)} overspent` : `${money(pool.left)} left`}</span></p>

@@ -16,7 +16,7 @@ function AdvanceForm({ paid, onClose }: { paid: (id: string) => number; onClose:
   const save = async (e: FormEvent) => {
     e.preventDefault()
     const paise = parseMoney(amount)
-    if (!paise) return setError('Enter an amount more than zero.')
+    if (!paise) return setError('Enter a valid amount, like 1500 or 150.50.')
     if (!date) return setError('Choose a date.')
     setBusy(true); setError('')
     try {
@@ -49,10 +49,13 @@ export function PoolCard() {
 
   const bin = (who: string, a: Advance) => store.canEdit(a) && <button type="button" aria-label={`Delete ${who}'s advance of ${money(a.amount_paise)}`} disabled={!online || !!busy} onClick={() => void remove(a)} className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-soft disabled:opacity-50"><Trash2 className="size-5" aria-hidden /></button>
 
+  const totals = [['Collected', pool.collected], ['Spent', pool.spent], ['Left', pool.left]] as const
+  const wide = totals.some(([, n]) => money(n).length > 9) // Too long for three boxes side by side.
+
   return <Card className="grid gap-4">
     <h2>Advance pool</h2>
-    <dl className="grid grid-cols-3 gap-2 text-center">{([['Collected', pool.collected], ['Spent', pool.spent], ['Left', pool.left]] as const).map(([label, n]) =>
-      <div key={label} className="rounded-2xl bg-wash px-1 py-3"><dt className="text-sm text-soft">{label}</dt><dd className={cx('font-bold break-words tabular-nums', n < 0 && 'text-bad')}>{money(n)}</dd></div>)}</dl>
+    <dl className={cx('grid gap-2', !wide && 'grid-cols-3 text-center')}>{totals.map(([label, n]) =>
+      <div key={label} className={cx('rounded-2xl bg-wash', wide ? 'flex items-baseline justify-between gap-3 px-4 py-2' : 'px-1 py-3')}><dt className="text-sm text-soft">{label}</dt><dd className={cx('font-bold break-words tabular-nums', n < 0 && 'text-bad')}>{money(n)}</dd></div>)}</dl>
     {pool.left < 0 && <p role="alert" className="flex gap-2 rounded-2xl bg-bad/10 p-3 font-semibold text-bad"><TriangleAlert className="size-5 shrink-0" aria-hidden />
       <span>The pool is overspent by {money(-pool.left)}. {holder} is counted as having paid the extra.</span></p>}
     {isAdmin ? <Select label="Who holds the money?" value={holderId ?? ''} disabled={!online || !!busy} onChange={(e) => void setHolder(e.target.value)}>

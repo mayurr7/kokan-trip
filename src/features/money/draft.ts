@@ -51,7 +51,7 @@ const sameIds = (a: Id[], b: Id[]) => a.length === b.length && a.every((id) => b
 /** Checks the form. `memberIds` sets who gets the leftover paise, so it must always be in the same order. */
 export function readDraft(d: Draft, memberIds: Id[], original?: Expense): { fields: ExpenseFields } | { error: string } {
   const amount = parseMoney(d.amount)
-  if (!amount) return { error: 'Enter an amount more than zero, like 850 or 850.50.' }
+  if (!amount) return { error: 'Enter a valid amount, like 1500 or 150.50.' }
   const description = d.description.trim()
   if (!description) return { error: 'Write what this was for.' }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return { error: 'Choose a date.' }

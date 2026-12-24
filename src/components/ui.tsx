@@ -48,19 +48,21 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     <div className="grid gap-4 px-4 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">{children}</div></dialog>
 }
 
-type Feedback = { toast: (text: string) => void; confirm: (o: { title: string; text?: string; yes: string }) => Promise<boolean> }
+/** kind is the look of the yes button. Red by default, because most questions are about deleting. */
+type Question = { title: string; text?: string; yes: string; kind?: 'danger' | 'primary' }
+type Feedback = { toast: (text: string) => void; confirm: (o: Question) => Promise<boolean> }
 const FeedbackCtx = createContext<Feedback>({ toast: () => {}, confirm: async () => false })
 /** toast("Saved") only after a save really succeeded; confirm() before deleting. */
 export const useFeedback = () => useContext(FeedbackCtx)
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [text, setText] = useState(''); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const [ask, setAsk] = useState<{ title: string; text?: string; yes: string; done: (ok: boolean) => void } | null>(null)
+  const [ask, setAsk] = useState<Question & { done: (ok: boolean) => void } | null>(null)
   const toast = useCallback((t: string) => { setText(t); clearTimeout(timer.current); timer.current = setTimeout(() => setText(''), 3500) }, [])
-  const confirm = useCallback((o: { title: string; text?: string; yes: string }) => new Promise<boolean>((done) => setAsk({ ...o, done })), [])
+  const confirm = useCallback((o: Question) => new Promise<boolean>((done) => setAsk({ ...o, done })), [])
   const answer = (ok: boolean) => { ask?.done(ok); setAsk(null) }
   const [api] = useState<Feedback>({ toast, confirm })
   return <FeedbackCtx.Provider value={api}>{children}
     <div role="status" className="pointer-events-none fixed inset-x-4 bottom-28 z-50 text-center">{text && <span className="inline-block rounded-full bg-ink px-5 py-3 font-semibold text-bg">{text}</span>}</div>
-    {ask && <Sheet title={ask.title} onClose={() => answer(false)}>{ask.text && <p>{ask.text}</p>}<div className="grid grid-cols-2 gap-3"><Button kind="soft" onClick={() => answer(false)}>Cancel</Button><Button kind="danger" onClick={() => answer(true)}>{ask.yes}</Button></div></Sheet>}
+    {ask && <Sheet title={ask.title} onClose={() => answer(false)}>{ask.text && <p className="break-words">{ask.text}</p>}<div className="grid grid-cols-2 gap-3"><Button kind="soft" onClick={() => answer(false)}>Cancel</Button><Button kind={ask.kind ?? 'danger'} className="px-2!" onClick={() => answer(true)}>{ask.yes}</Button></div></Sheet>}
   </FeedbackCtx.Provider>
 }

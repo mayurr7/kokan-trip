@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronRight, Clock, Download, HandCoins, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { Clock, Download, HandCoins, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { CATEGORIES, type Expense } from '../lib/types'
 import { useTrip } from '../lib/store'
 import { dayLabel, localDate, money } from '../lib/format'
 import { downloadCsv, tripCsv } from '../lib/csv'
 import { Button, Card, Chip, Empty, Select, useFeedback } from '../components/ui'
-import { categories, CategoryIcon, SeaCard } from '../features/money/bits'
+import { BigAmount, categories, CategoryIcon, SeaCard } from '../features/money/bits'
 import { ExpenseDetails, PendingActions } from '../features/money/ExpenseDetails'
 import { ExpenseForm } from '../features/money/ExpenseForm'
 
@@ -48,7 +48,7 @@ export default function Expenses() {
     <h1>Expenses</h1>
     <SeaCard>
       <p className="text-sm font-semibold">{filtering ? `Filtered total, ${shown.length} of ${expenses.length} expenses` : 'Total spent'}</p>
-      <p className="text-4xl font-bold break-words tabular-nums">{money(total(shown))}</p>
+      <BigAmount>{money(total(shown))}</BigAmount>
       <p className="mt-1">Your share {money(mine)}</p>
     </SeaCard>
     <div className="grid grid-cols-2 gap-3">
@@ -83,11 +83,9 @@ export default function Expenses() {
         const share = e.shares[me.id] ?? 0, failed = queue.some((q) => q.expense.id === e.id && q.error)
         return <div key={e.id} className="py-1"><button type="button" onClick={() => setOpenId(e.id)} className="flex min-h-16 w-full items-center gap-3 text-left">
           <CategoryIcon category={e.category} />
-          <span className="flex-1"><span className="line-clamp-2 font-semibold break-words">{e.description}</span>
-            <span className="block text-sm text-soft">{paidBy(e)}</span>
+          <span className="flex-1 py-1"><span className="flex justify-between gap-3"><span className="line-clamp-2 font-semibold break-words">{e.description}</span><span className="shrink-0 font-bold tabular-nums">{money(e.amount_paise)}</span></span>
+            <span className="flex flex-wrap justify-between gap-x-3 text-sm text-soft"><span className="break-words">{paidBy(e)}</span><span className="tabular-nums">{share ? `Your share ${money(share)}` : 'Not shared with you'}</span></span>
             {store.isPending(e.id) && <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-sun px-2 py-0.5 text-xs font-semibold text-[#2b2000]"><Clock className="size-3" aria-hidden />Waiting to sync</span>}</span>
-          <span className="shrink-0 text-right tabular-nums"><span className="block font-bold">{money(e.amount_paise)}</span><span className="block text-sm text-soft">{share ? `You ${money(share)}` : 'Not shared'}</span></span>
-          <ChevronRight className="size-4 shrink-0 text-soft" aria-hidden />
         </button>{failed && <div className="pb-2"><PendingActions expense={e} /></div>}</div>
       })}</Card>
     </section>)}

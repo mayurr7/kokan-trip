@@ -176,7 +176,9 @@ describe('trip data', () => {
     await expect(adv('Sonu', 'Anjali')).rejects.toThrow('row-level security')
     await expect(by('Sonu', 'update public.advances set member_id = $2 where id = $1', [own.id, id.Anjali])).rejects.toThrow('row-level security')
     const pay = (n: Name, a: Name, b: Name) => add(n, 'settlements', { from_member: id[a], to_member: id[b], amount_paise: 100 })
-    await pay('Sonu', 'Sonu', 'Anjali'); await pay('Sonu', 'Anjali', 'Sonu'); await pay('Mayur', 'Sonu', 'Anjali')
+    await pay('Sonu', 'Anjali', 'Sonu'); await pay('Mayur', 'Anjali', 'Mayur')
+    await expect(pay('Sonu', 'Sonu', 'Anjali')).rejects.toThrow('row-level security') // The payer cannot record it.
+    await expect(pay('Mayur', 'Sonu', 'Anjali')).rejects.toThrow('row-level security') // Not even the admin.
     await expect(pay('Rupesh', 'Sonu', 'Anjali')).rejects.toThrow('row-level security')
     await expect(pay('Sonu', 'Sonu', 'Sonu')).rejects.toThrow('two_people')
   })

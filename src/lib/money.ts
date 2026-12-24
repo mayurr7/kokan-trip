@@ -36,39 +36,40 @@ export function balances({ memberIds, expenses, advances, settlements, poolHolde
 }
 
 export interface Payment { from: Id; to: Id; amount: number }
-/** Fewest payments that clear every balance (exact up to 12 people, near-best beyond that). */
-export function settleUp(b: Split): Payment[] {
-  const people = Object.entries(b).filter(([, n]) => n !== 0)
-  const greedy = (group: [Id, number][]): Payment[] => {
-    const owe = group.filter(([, n]) => n < 0).map(([id, n]) => ({ id, n: -n })).sort((x, y) => y.n - x.n)
-    const due = group.filter(([, n]) => n > 0).map(([id, n]) => ({ id, n })).sort((x, y) => y.n - x.n)
-    const out: Payment[] = []
-    for (let i = 0, j = 0; i < owe.length && j < due.length;) {
-      const amount = Math.min(owe[i].n, due[j].n)
-      out.push({ from: owe[i].id, to: due[j].id, amount })
-      owe[i].n -= amount; due[j].n -= amount
-      if (!owe[i].n) i++
-      if (!due[j].n) j++
-    }
-    return out
+/** Clears one expense: whoever paid less than their share owes whoever paid more. */
+function clearExpense(b: Split): Payment[] {
+  // Ties go by id, so every phone matches the same people.
+  const side = (sign: number) => Object.entries(b).map(([id, n]) => ({ id, n: n * sign })).filter((x) => x.n > 0).sort((x, y) => y.n - x.n || (x.id < y.id ? -1 : 1))
+  const owe = side(-1), due = side(1), out: Payment[] = []
+  for (let i = 0, j = 0; i < owe.length && j < due.length;) {
+    const amount = Math.min(owe[i].n, due[j].n)
+    out.push({ from: owe[i].id, to: due[j].id, amount })
+    owe[i].n -= amount; due[j].n -= amount
+    if (!owe[i].n) i++
+    if (!due[j].n) j++
   }
-  if (people.length > 12) return greedy(people)
-  // Each group that adds up to zero saves one payment, so find the most such groups.
-  const size = 1 << people.length, sum = new Array<number>(size).fill(0), best = new Array<number>(size).fill(0), from = new Array<number>(size).fill(0)
-  for (let mask = 1; mask < size; mask++) {
-    const low = 31 - Math.clz32(mask & -mask)
-    sum[mask] = sum[mask & (mask - 1)] + people[low][1]
-    best[mask] = -1
-    for (let i = 0; i < people.length; i++) if (mask & (1 << i)) {
-      const prev = mask ^ (1 << i), n = best[prev] + (sum[mask] === 0 ? 1 : 0)
-      if (n > best[mask]) { best[mask] = n; from[mask] = prev }
-    }
+  return out
+}
+
+/**
+ * What each pair of people owe each other. A debt is never moved to a third person.
+ * Pool money is between each member and the holder. One person's pairs add up to their balance.
+ */
+export function pairDebts({ memberIds, expenses, advances, settlements, poolHolder }: MoneyInput): Payment[] {
+  const pairs = new Map<string, Payment>()
+  const owes = (from: Id, to: Id, n: number) => {
+    if (from === to) return
+    const [a, b] = from < to ? [from, to] : [to, from], key = `${a}|${b}`, pair = pairs.get(key) ?? { from: a, to: b, amount: 0 }
+    pair.amount += from === a ? n : -n
+    pairs.set(key, pair)
   }
-  const out: Payment[] = []
-  let group: [Id, number][] = []
-  for (let mask = size - 1; mask; mask = from[mask]) {
-    if (sum[mask] === 0 && group.length) { out.push(...greedy(group)); group = [] }
-    group.push(people[31 - Math.clz32(mask ^ from[mask])])
+  const holder = poolHolder ?? memberIds[0]
+  for (const e of expenses) {
+    const net: Split = e.from_pool ? { [holder]: e.amount_paise } : { ...e.payers }
+    for (const [id, n] of Object.entries(e.shares)) net[id] = (net[id] ?? 0) - n
+    for (const p of clearExpense(net)) owes(p.from, p.to, p.amount)
   }
-  return [...out, ...greedy(group)]
+  for (const a of advances) owes(holder, a.member_id, a.amount_paise)
+  for (const s of settlements) owes(s.to_member, s.from_member, s.amount_paise)
+  return [...pairs.values()].filter((p) => p.amount).map((p) => (p.amount > 0 ? p : { from: p.to, to: p.from, amount: -p.amount }))
 }

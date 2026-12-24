@@ -306,7 +306,7 @@ begin
   foreach t in array array['expenses', 'advances', 'settlements', 'photos', 'videos', 'places', 'plan_items', 'bookings'] loop
     extra := case t
       when 'advances' then format('(member_id = %s or %s)', me, admin)
-      when 'settlements' then format('(%s in (from_member, to_member) or %s)', me, admin)
+      when 'settlements' then format('to_member = %s', me) -- Only the person who received the money can record it. Not even the admin can do it for them.
       else 'true' end;
     execute format('grant insert, update, delete on public.%I to authenticated', t);
     execute format('create policy "add" on public.%I for insert to authenticated with check (created_by = %s and %s)', t, me, extra);
